@@ -1,0 +1,42 @@
+name: Flutter APK Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Fonts
+        run: |
+          mkdir -p assets/fonts
+          G=https://raw.githubusercontent.com/google/fonts/main/ofl
+          curl -fL "$G/bricolagegrotesque/BricolageGrotesque%5Bopsz,wdth,wght%5D.ttf" -o assets/fonts/BricolageGrotesque-Regular.ttf
+          cp assets/fonts/BricolageGrotesque-Regular.ttf assets/fonts/BricolageGrotesque-SemiBold.ttf
+          cp assets/fonts/BricolageGrotesque-Regular.ttf assets/fonts/BricolageGrotesque-Bold.ttf
+          curl -fL "$G/amiriquran/AmiriQuran-Regular.ttf" -o assets/fonts/AmiriQuran-Regular.ttf
+          ls -l assets/fonts
+      - name: Generate missing Android files
+        run: flutter create --platforms=android --project-name madeena_flutter .
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
+      - name: Build APK
+        run: flutter build apk --release --build-number=${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: madeena-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
