@@ -29,8 +29,23 @@ jobs:
           cp assets/fonts/BricolageGrotesque-Regular.ttf assets/fonts/BricolageGrotesque-Bold.ttf
           curl -fL "$G/amiriquran/AmiriQuran-Regular.ttf" -o assets/fonts/AmiriQuran-Regular.ttf
           ls -l assets/fonts
-      - name: Generate missing Android files
-        run: flutter create --platforms=android --project-name madeena_app .
+      - name: Generate Android scaffolding and sync plugin versions
+        run: |
+          flutter create --platforms=android --project-name madeena_app .
+          rm -f test/widget_test.dart
+          rm -rf android/app/src/main/kotlin/com
+          flutter create --platforms=android --project-name tpl /tmp/tpl
+          S=/tmp/tpl/android/settings.gradle.kts
+          cat $S | grep -n "version" || true
+          AGP=$(grep -oP 'com\.android\.application"\) version "\K[^"]+' $S || true)
+          KT=$(grep -oP 'org\.jetbrains\.kotlin\.android"\) version "\K[^"]+' $S || true)
+          LD=$(grep -oP 'flutter-plugin-loader"\) version "\K[^"]+' $S || true)
+          echo "AGP=$AGP KT=$KT LD=$LD"
+          [ -n "$AGP" ] && sed -i "s|\(com.android.application\") version \"\)[^\"]*|\1$AGP|" android/settings.gradle.kts
+          [ -n "$KT" ] && sed -i "s|\(org.jetbrains.kotlin.android\") version \"\)[^\"]*|\1$KT|" android/settings.gradle.kts
+          [ -n "$LD" ] && sed -i "s|\(flutter-plugin-loader\") version \"\)[^\"]*|\1$LD|" android/settings.gradle.kts
+          sed -i 's|compileSdk = 35|compileSdk = flutter.compileSdkVersion|; s|targetSdk = 35|targetSdk = flutter.targetSdkVersion|' android/app/build.gradle.kts
+          cat android/settings.gradle.kts | tail -12
       - run: flutter pub get
       - name: Analyze
         continue-on-error: true
@@ -38,7 +53,7 @@ jobs:
           flutter analyze --no-fatal-infos --no-fatal-warnings > analyze.txt 2>&1 || true
           echo '## Analyze' >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
-          grep -E "error" analyze.txt | head -60 >> $GITHUB_STEP_SUMMARY || true
+          grep -E "error" analyze.txt | cut -c1-200 | head -60 >> $GITHUB_STEP_SUMMARY || true
           echo '```' >> $GITHUB_STEP_SUMMARY
       - name: Test
         continue-on-error: true
@@ -50,13 +65,15 @@ jobs:
           code=$?
           echo '## Build' >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
-          tail -60 build.txt >> $GITHUB_STEP_SUMMARY
+          grep -v "^\s*$" build.txt | cut -c1-220 | tail -40 >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           exit $code
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: madeena-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
