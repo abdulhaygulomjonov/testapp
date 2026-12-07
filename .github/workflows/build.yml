@@ -36,7 +36,6 @@ jobs:
           rm -rf android/app/src/main/kotlin/com
           flutter create --platforms=android --project-name tpl /tmp/tpl
           S=/tmp/tpl/android/settings.gradle.kts
-          cat $S | grep -n "version" || true
           AGP=$(grep -oP 'com\.android\.application"\) version "\K[^"]+' $S || true)
           KT=$(grep -oP 'org\.jetbrains\.kotlin\.android"\) version "\K[^"]+' $S || true)
           LD=$(grep -oP 'flutter-plugin-loader"\) version "\K[^"]+' $S || true)
@@ -45,7 +44,17 @@ jobs:
           [ -n "$KT" ] && sed -i "s|\(org.jetbrains.kotlin.android\") version \"\)[^\"]*|\1$KT|" android/settings.gradle.kts
           [ -n "$LD" ] && sed -i "s|\(flutter-plugin-loader\") version \"\)[^\"]*|\1$LD|" android/settings.gradle.kts
           sed -i 's|compileSdk = 35|compileSdk = flutter.compileSdkVersion|; s|targetSdk = 35|targetSdk = flutter.targetSdkVersion|' android/app/build.gradle.kts
-          cat android/settings.gradle.kts | tail -12
+          python3 - <<'PY'
+          import re
+          p = 'android/app/build.gradle.kts'
+          s = open(p).read()
+          s = re.sub(r'\n    kotlinOptions \{.*?\n    \}\n', '\n', s, flags=re.S)
+          s += '\nkotlin {\n    compilerOptions {\n        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)\n    }\n}\n'
+          open(p, 'w').write(s)
+          PY
+          printf 'android.builtInKotlin=false\nandroid.newDsl=false\n' >> android/gradle.properties
+          echo "--- settings"; tail -12 android/settings.gradle.kts
+          echo "--- app gradle"; head -30 android/app/build.gradle.kts
       - run: flutter pub get
       - name: Analyze
         continue-on-error: true
@@ -65,7 +74,7 @@ jobs:
           code=$?
           echo '## Build' >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
-          grep -v "^\s*$" build.txt | cut -c1-220 | tail -40 >> $GITHUB_STEP_SUMMARY
+          grep -v "^\s*$" build.txt | grep -v "Unzipping" | cut -c1-220 | tail -40 >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           exit $code
       - uses: actions/upload-artifact@v4
